@@ -3,100 +3,64 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>在庫・価格管理パネル</title>
+    <title>SERVER CHARGER</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <style>
-        body { font-family: sans-serif; background: #f4f7f6; margin: 0; padding: 20px; color: #333; }
-        h1 { font-size: 1.2rem; color: #2c3e50; border-left: 5px solid #00ffcc; padding-left: 10px; }
-        .card { background: white; padding: 15px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); margin-bottom: 20px; }
-        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; }
-        th, td { border-bottom: 1px solid #ddd; padding: 10px; text-align: left; }
-        th { background: #eee; }
-        input { width: 80px; padding: 5px; border: 1px solid #ccc; border-radius: 4px; }
-        .btn { background: #007bff; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; }
-        .btn-save { background: #28a745; width: 100%; padding: 10px; margin-top: 10px; font-weight: bold; }
-        .stock-low { color: red; font-weight: bold; }
+        body { font-family: sans-serif; background: #f0f2f5; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+        .card { background: white; padding: 25px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); width: 100%; max-width: 350px; text-align: center; }
+        input { width: 80%; padding: 12px; margin: 10px 0; border: 1px solid #ddd; border-radius: 8px; font-size: 16px; text-align: center; }
+        button { width: 85%; padding: 15px; background: #007bff; color: white; border: none; border-radius: 50px; font-weight: bold; cursor: pointer; margin-top: 10px; }
+        #qrcode { margin: 20px auto; display: flex; justify-content: center; }
+        .status { font-size: 12px; color: #28a745; margin-top: 10px; font-weight: bold; }
     </style>
 </head>
 <body>
+    <div class="card">
+        <h1>会員チャージ & 発行</h1>
+        <input type="number" id="user-id" placeholder="会員ID (例: 1001)" value="1001">
+        <input type="number" id="amount" placeholder="チャージ額 (¥)" value="1000">
+        <button onclick="chargeToServer()">サーバーへ登録・チャージ</button>
+        <div id="status-msg" class="status"></div>
+        <div id="qrcode"></div>
+        <p style="font-size:10px; color:#999;">※サーバー登録後にQRが更新されます</p>
+    </div>
 
-<h1>📦 商品・在庫管理システム</h1>
+    <script>
+        const GAS_URL = "https://script.google.com/macros/s/AKfycbyvNJwfAIlUvqy1B98fMpPsOsAYlY710BMFEX--peJ7ob0dt8MiqbDdiAs444iRkRMmQg/exec";
 
-<div class="card">
-    <h3>新規登録 / 更新</h3>
-    <input type="text" id="jan" placeholder="JANコード" style="width: 150px;">
-    <input type="text" id="name" placeholder="商品名" style="width: 150px;">
-    <input type="number" id="price" placeholder="価格">
-    <input type="number" id="stock" placeholder="在庫数">
-    <button class="btn" onclick="updateItem()">登録</button>
-</div>
+        async function chargeToServer() {
+            const id = document.getElementById('user-id').value;
+            const amount = document.getElementById('amount').value;
+            const msg = document.getElementById('status-msg');
+            
+            msg.innerText = "通信中...";
+            msg.style.color = "#007bff";
 
-<div class="card">
-    <h3>在庫リスト</h3>
-    <table id="item-table">
-        <thead>
-            <tr>
-                <th>コード</th>
-                <th>商品名</th>
-                <th>価格</th>
-                <th>在庫</th>
-                <th>操作</th>
-            </tr>
-        </thead>
-        <tbody id="item-list"></tbody>
-    </table>
-    <button class="btn btn-save" onclick="exportData()">データを保存（ブラウザ内）</button>
-</div>
-
-<script>
-    // データの読み込み
-    let inventory = JSON.parse(localStorage.getItem('shop_inventory')) || {};
-
-    function renderTable() {
-        const list = document.getElementById('item-list');
-        list.innerHTML = "";
-        for (let jan in inventory) {
-            const item = inventory[jan];
-            const row = `<tr>
-                <td>${jan}</td>
-                <td>${item.name}</td>
-                <td>¥${item.price}</td>
-                <td class="${item.stock < 5 ? 'stock-low' : ''}">${item.stock}</td>
-                <td><button class="btn" style="background:#dc3545" onclick="deleteItem('${jan}')">削除</button></td>
-            </tr>`;
-            list.insertAdjacentHTML('beforeend', row);
+            try {
+                // サーバーにデータを送る
+                await fetch(`${GAS_URL}?id=${id}&amount=${amount}`, { mode: 'no-cors' });
+                
+                msg.innerText = "✅ サーバー更新完了！";
+                msg.style.color = "#28a745";
+                
+                // QRコードを生成 (形式: ID-残高-暗号-チェック)
+                generateQR(id, amount);
+            } catch (e) {
+                msg.innerText = "❌ エラーが発生しました";
+                msg.style.color = "#dc3545";
+            }
         }
-    }
 
-    function updateItem() {
-        const jan = document.getElementById('jan').value;
-        const name = document.getElementById('name').value;
-        const price = parseInt(document.getElementById('price').value);
-        const stock = parseInt(document.getElementById('stock').value);
+        function generateQR(id, bal) {
+            const alphabet = "ABCDEFGHIJ";
+            const alpha = id.toString().split('').map(n => alphabet[parseInt(n)]).join('');
+            const check = Math.round((parseInt(bal) + parseInt(id)) / 2);
+            const code = `${id}-${bal}-${alpha}-${check}`;
 
-        if (!jan || !name) return alert("入力が足りないよ！");
-
-        inventory[jan] = { name, price, stock };
-        localStorage.setItem('shop_inventory', JSON.stringify(inventory));
-        renderTable();
-        // 入力欄をクリア
-        document.querySelectorAll('input').forEach(i => i.value = "");
-    }
-
-    function deleteItem(jan) {
-        if (confirm("削除する？")) {
-            delete inventory[jan];
-            localStorage.setItem('shop_inventory', JSON.stringify(inventory));
-            renderTable();
+            const qrDiv = document.getElementById("qrcode");
+            qrDiv.innerHTML = "";
+            new QRCode(qrDiv, { text: code, width: 200, height: 200 });
         }
-    }
-
-    function exportData() {
-        localStorage.setItem('shop_inventory', JSON.stringify(inventory));
-        alert("在庫データを確定しました！");
-    }
-
-    window.onload = renderTable;
-</script>
-
+    </script>
 </body>
 </html>
